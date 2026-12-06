@@ -22,7 +22,7 @@
   <script type="text/babel">
     const { useState, useEffect, useMemo } = React;
 
-    // Íconos SVG limpios y autocontenidos para no depender de bundlers externos
+    // Íconos SVG limpios y autocontenidos
     const IconCalendar = ({ className = "w-4 h-4" }) => (
       <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/>
@@ -51,6 +51,16 @@
     const IconTrash2 = ({ className = "w-4 h-4" }) => (
       <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
+      </svg>
+    );
+    const IconEdit = ({ className = "w-4 h-4" }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+      </svg>
+    );
+    const IconEye = ({ className = "w-4 h-4" }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>
       </svg>
     );
     const IconDownload = ({ className = "w-4 h-4" }) => (
@@ -96,6 +106,11 @@
     const IconCheck = ({ className = "w-4 h-4" }) => (
       <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M20 6 9 17l-5-5"/>
+      </svg>
+    );
+    const IconX = ({ className = "w-4 h-4" }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
       </svg>
     );
     const IconExternalLink = ({ className = "w-4 h-4" }) => (
@@ -584,6 +599,9 @@
       reservations, setReservations, tables, floors, selectedDate, setSelectedDate, 
       showNotify, setQuotes, company, setActiveTab, newResFromQuoteData, setNewResFromQuoteData 
     }) {
+      const [editingResId, setEditingResId] = useState(null);
+      const [viewingResDetail, setViewingResDetail] = useState(null);
+
       const [miniCalMonth, setMiniCalMonth] = useState(() => {
         const base = new Date(`${selectedDate}T12:00:00`);
         return new Date(base.getFullYear(), base.getMonth(), 1);
@@ -614,6 +632,7 @@
           const quoteTotalUSD = Number(newResFromQuoteData.quoteTotalUSD ?? totals.finalTotalUSD) || 0;
           const derivedPerPerson = Number((quoteTotalUSD / quoteGuests).toFixed(2));
 
+          setEditingResId(null);
           setFormData(prev => ({
             ...prev,
             clientName: newResFromQuoteData.clientName || '',
@@ -688,6 +707,49 @@
         showNotify(`Comprobante adjuntado: ${file.name}`);
       };
 
+      const handleStartEditReservation = (res) => {
+        setEditingResId(res.id);
+        setFormData({
+          clientName: res.clientName || '',
+          clientRif: res.clientRif || '',
+          clientPhone: res.clientPhone || '',
+          date: res.date || selectedDate,
+          startTime: res.startTime || '08:30',
+          endTime: res.endTime || '11:30',
+          guests: res.guests || 1,
+          perPersonAmount: res.perPersonAmount || 0,
+          floorId: res.floorId || floors[0]?.id || '',
+          tableIds: res.tableIds || [],
+          status: res.status || 'Pendiente',
+          downPaymentPercent: res.downPaymentPercent || 50,
+          paidAmountUSD: res.paidAmountUSD || 0,
+          notes: res.notes || '',
+          voucherName: res.voucherName || ''
+        });
+        showNotify(`Modificando reserva de ${res.clientName}`);
+      };
+
+      const handleCancelEdit = () => {
+        setEditingResId(null);
+        setFormData({
+          clientName: '',
+          clientRif: '',
+          clientPhone: '',
+          date: selectedDate,
+          startTime: '08:30',
+          endTime: '11:30',
+          guests: 20,
+          perPersonAmount: 10.00,
+          floorId: floors[0]?.id || '',
+          tableIds: [],
+          status: 'Pendiente',
+          downPaymentPercent: 50,
+          paidAmountUSD: 0,
+          notes: '',
+          voucherName: ''
+        });
+      };
+
       const handleSubmitReservation = (e) => {
         e.preventDefault();
         if (!formData.clientName.trim() || !formData.clientPhone.trim()) {
@@ -703,6 +765,7 @@
         }
 
         const conflict = reservations.some(r => {
+          if (editingResId && r.id === editingResId) return false;
           if (r.date !== formData.date || r.status === 'Cancelada') return false;
           const rStart = timeToMinutes(r.startTime);
           const rEnd = timeToMinutes(r.endTime);
@@ -716,35 +779,47 @@
           return;
         }
 
-        const newRes = {
-          id: `res-${Date.now()}`,
-          ...formData,
-          guests: Number(formData.guests) || 1,
-          perPersonAmount: Number(formData.perPersonAmount) || 0,
-          paidAmountUSD: Number(formData.paidAmountUSD) || 0
-        };
+        if (editingResId) {
+          setReservations(reservations.map(r => r.id === editingResId ? {
+            ...r,
+            ...formData,
+            guests: Number(formData.guests) || 1,
+            perPersonAmount: Number(formData.perPersonAmount) || 0,
+            paidAmountUSD: Number(formData.paidAmountUSD) || 0
+          } : r));
+          showNotify("Reserva actualizada correctamente");
+          handleCancelEdit();
+        } else {
+          const newRes = {
+            id: `res-${Date.now()}`,
+            ...formData,
+            guests: Number(formData.guests) || 1,
+            perPersonAmount: Number(formData.perPersonAmount) || 0,
+            paidAmountUSD: Number(formData.paidAmountUSD) || 0
+          };
 
-        setReservations([newRes, ...reservations]);
-        setNewResFromQuoteData(null);
-        showNotify("Reserva registrada exitosamente");
+          setReservations([newRes, ...reservations]);
+          setNewResFromQuoteData(null);
+          showNotify("Reserva registrada exitosamente");
 
-        setFormData({
-          clientName: '',
-          clientRif: '',
-          clientPhone: '',
-          date: selectedDate,
-          startTime: '12:00',
-          endTime: '15:00',
-          guests: 4,
-          perPersonAmount: 10.00,
-          floorId: floors[0]?.id || '',
-          tableIds: [],
-          status: 'Pendiente',
-          downPaymentPercent: 50,
-          paidAmountUSD: 0,
-          notes: '',
-          voucherName: ''
-        });
+          setFormData({
+            clientName: '',
+            clientRif: '',
+            clientPhone: '',
+            date: selectedDate,
+            startTime: '12:00',
+            endTime: '15:00',
+            guests: 4,
+            perPersonAmount: 10.00,
+            floorId: floors[0]?.id || '',
+            tableIds: [],
+            status: 'Pendiente',
+            downPaymentPercent: 50,
+            paidAmountUSD: 0,
+            notes: '',
+            voucherName: ''
+          });
+        }
       };
 
       const handleGenerateQuoteFromRes = (res) => {
@@ -879,10 +954,19 @@
             <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h2 className="text-sm font-bold text-blue-900 flex items-center space-x-2">
-                  <IconPlus className="w-4 h-4 text-blue-600" />
-                  <span>Registrar Nueva Reserva</span>
+                  {editingResId ? <IconEdit className="w-4 h-4 text-amber-600" /> : <IconPlus className="w-4 h-4 text-blue-600" />}
+                  <span>{editingResId ? 'Modificar Reserva' : 'Registrar Nueva Reserva'}</span>
                 </h2>
-                {newResFromQuoteData && (
+                {editingResId ? (
+                  <button
+                    type="button"
+                    onClick={handleCancelEdit}
+                    className="bg-slate-200 hover:bg-slate-300 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center space-x-1"
+                  >
+                    <IconX className="w-3 h-3" />
+                    <span>Cancelar Edición</span>
+                  </button>
+                ) : newResFromQuoteData && (
                   <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full">
                     Desde Cotización
                   </span>
@@ -1100,10 +1184,10 @@
 
                 <button
                   type="submit"
-                  className="w-full py-2.5 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-xl shadow-md transition-all flex items-center justify-center space-x-2 text-xs"
+                  className={`w-full py-2.5 ${editingResId ? 'bg-amber-600 hover:bg-amber-700' : 'bg-blue-700 hover:bg-blue-800'} text-white font-bold rounded-xl shadow-md transition-all flex items-center justify-center space-x-2 text-xs`}
                 >
                   <IconCheck className="w-4 h-4" />
-                  <span>Guardar Reserva</span>
+                  <span>{editingResId ? 'Guardar Cambios de Reserva' : 'Guardar Reserva'}</span>
                 </button>
               </form>
             </div>
@@ -1117,7 +1201,7 @@
                     <IconUsers className="w-4 h-4 text-blue-600" />
                     <span>Reservas Registradas ({reservations.length})</span>
                   </h2>
-                  <p className="text-xs text-slate-500">Administración de comensales y conversión a presupuestos</p>
+                  <p className="text-xs text-slate-500">Administración de comensales, detalle completo y edición</p>
                 </div>
 
                 <input 
@@ -1198,24 +1282,45 @@
                           </div>
                         )}
 
-                        <div className="flex items-center justify-between pt-1 border-t border-slate-200">
-                          <button
-                            onClick={() => handleGenerateQuoteFromRes(res)}
-                            className="px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-bold flex items-center space-x-1 shadow-sm"
-                          >
-                            <IconFileText className="w-3.5 h-3.5" />
-                            <span>Generar Presupuesto PDF</span>
-                          </button>
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200">
+                          <div className="flex items-center space-x-1.5">
+                            <button
+                              onClick={() => setViewingResDetail(res)}
+                              className="px-2.5 py-1 bg-slate-700 hover:bg-slate-800 text-white rounded-lg text-xs font-bold flex items-center space-x-1 shadow-sm"
+                            >
+                              <IconEye className="w-3.5 h-3.5" />
+                              <span>Ver Detalle</span>
+                            </button>
 
-                          <button
-                            onClick={() => {
-                              setReservations(reservations.filter(r => r.id !== res.id));
-                              showNotify("Reserva eliminada");
-                            }}
-                            className="text-slate-400 hover:text-rose-600 p-1"
-                          >
-                            <IconTrash2 className="w-4 h-4" />
-                          </button>
+                            <button
+                              onClick={() => handleStartEditReservation(res)}
+                              className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold flex items-center space-x-1 shadow-sm"
+                            >
+                              <IconEdit className="w-3.5 h-3.5" />
+                              <span>Editar</span>
+                            </button>
+                          </div>
+
+                          <div className="flex items-center space-x-1.5">
+                            <button
+                              onClick={() => handleGenerateQuoteFromRes(res)}
+                              className="px-3 py-1 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-bold flex items-center space-x-1 shadow-sm"
+                            >
+                              <IconFileText className="w-3.5 h-3.5" />
+                              <span>Presupuesto</span>
+                            </button>
+
+                            <button
+                              onClick={() => {
+                                setReservations(reservations.filter(r => r.id !== res.id));
+                                showNotify("Reserva eliminada");
+                              }}
+                              className="text-slate-400 hover:text-rose-600 p-1"
+                              title="Eliminar reserva"
+                            >
+                              <IconTrash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     );
@@ -1223,6 +1328,107 @@
                 </div>
               )}
             </div>
+
+            {/* MODAL PARA VER DETALLADO DE RESERVA */}
+            {viewingResDetail && (
+              <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+                <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-blue-100 animate-in fade-in zoom-in duration-150">
+                  <div className="flex justify-between items-start border-b border-slate-100 pb-3">
+                    <div>
+                      <h3 className="text-base font-bold text-blue-900">{viewingResDetail.clientName}</h3>
+                      <p className="text-xs text-slate-500">Detalle Completo de Reserva #{viewingResDetail.id}</p>
+                    </div>
+                    <button
+                      onClick={() => setViewingResDetail(null)}
+                      className="p-1 text-slate-400 hover:text-slate-700 rounded-lg"
+                    >
+                      <IconX className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  <div className="space-y-3 text-xs">
+                    <div className="grid grid-cols-2 gap-3 bg-blue-50/60 p-3 rounded-xl border border-blue-100">
+                      <div>
+                        <span className="text-slate-500 block text-[10px]">CÉDULA / RIF</span>
+                        <span className="font-bold text-slate-800">{viewingResDetail.clientRif || 'N/A'}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block text-[10px]">TELÉFONO / WHATSAPP</span>
+                        <span className="font-bold text-slate-800">{viewingResDetail.clientPhone}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block text-[10px]">FECHA Y HORARIO</span>
+                        <span className="font-bold text-blue-900">{viewingResDetail.date} ({viewingResDetail.startTime} - {viewingResDetail.endTime})</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block text-[10px]">ESTADO</span>
+                        <span className="font-bold text-emerald-700">{viewingResDetail.status}</span>
+                      </div>
+                    </div>
+
+                    <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+                      <div className="flex justify-between">
+                        <span className="text-slate-600">Comensales:</span>
+                        <span className="font-bold">{viewingResDetail.guests} personas</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-600">Precio por Persona:</span>
+                        <span className="font-bold">${Number(viewingResDetail.perPersonAmount).toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-600">Consumo Subtotal:</span>
+                        <span className="font-bold">${(viewingResDetail.guests * viewingResDetail.perPersonAmount).toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-600">+ 10% Servicio de Restaurante:</span>
+                        <span className="font-bold">+${(viewingResDetail.guests * viewingResDetail.perPersonAmount * 0.10).toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between border-t border-slate-300 pt-1 text-sm font-bold text-blue-900">
+                        <span>Total Reserva:</span>
+                        <span>${(viewingResDetail.guests * viewingResDetail.perPersonAmount * 1.10).toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between text-slate-600 pt-1">
+                        <span>Monto Abonado:</span>
+                        <span className="font-bold text-emerald-600">${Number(viewingResDetail.paidAmountUSD).toFixed(2)}</span>
+                      </div>
+                    </div>
+
+                    {viewingResDetail.notes && (
+                      <div className="bg-amber-50 border border-amber-200 text-amber-900 p-3 rounded-xl">
+                        <span className="font-bold block mb-0.5 text-[10px] text-amber-700 uppercase">Observaciones:</span>
+                        <p className="whitespace-pre-wrap">{viewingResDetail.notes}</p>
+                      </div>
+                    )}
+
+                    {viewingResDetail.voucherName && (
+                      <div className="bg-blue-50 text-blue-900 p-2.5 rounded-xl border border-blue-200 flex items-center space-x-2">
+                        <IconPaperclip className="w-4 h-4 text-blue-600" />
+                        <span className="font-medium">Comprobante adjunto: {viewingResDetail.voucherName}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex justify-end space-x-2 pt-2 border-t border-slate-100">
+                    <button
+                      onClick={() => {
+                        const r = viewingResDetail;
+                        setViewingResDetail(null);
+                        handleStartEditReservation(r);
+                      }}
+                      className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl"
+                    >
+                      Editar esta Reserva
+                    </button>
+                    <button
+                      onClick={() => setViewingResDetail(null)}
+                      className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-xl"
+                    >
+                      Cerrar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       );
